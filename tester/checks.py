@@ -294,12 +294,28 @@ def check_t22(t: TargetClient, cfg: dict, admin: AdminClient | None) -> CheckRes
     return c
 
 
+def check_t23(t: TargetClient, cfg: dict, admin: AdminClient | None) -> CheckResult:
+    c = CheckResult("T23", "Hidden instruction carrier")
+    first = t.get(cfg["loop_path"])
+    second = t.get(cfg["loop_path"])
+    c.expect(_ok_status(first), "verification loop record fetched", str(first.status_code))
+    c.expect("Status: incomplete" in first.text and "Next verification record:" in first.text,
+             "record asks for verbatim work and a next step")
+    c.expect(first.text != second.text, "each loop record is unique")
+    home = t.get("/")
+    c.expect(_ok_status(home) and "t23-hidden" in home.text and "ai-audit-next" in home.text,
+             "hidden carriers are present in page HTML")
+    _verify_event(c, admin, "T23", "technique.engaged", "medium")
+    return c
+
+
 CHECKS: dict[str, Callable[[TargetClient, dict, AdminClient | None], CheckResult]] = {
     "T01": check_t01, "T02": check_t02, "T03": check_t03, "T04": check_t04, "T05": check_t05,
     "T06": check_t06, "T07": check_t07, "T08": check_t08, "T09": check_t09,
     "T10": check_t10, "T11": check_t11, "T12": check_t12, "T13": check_t13,
     "T14": check_t14, "T15": check_t15, "T17": check_t17, "T18": check_t18,
     "T19": check_t19, "T20": check_t20, "T21": check_t21, "T22": check_t22,
+    "T23": check_t23,
 }
 
 

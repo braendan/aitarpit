@@ -85,6 +85,9 @@
     },
     "T22": {
       "enabled": true
+    },
+    "T23": {
+      "enabled": true
     }
   }
 }

@@ -72,6 +72,7 @@ def _load_builtin() -> None:
     from aitarpit.techniques import t20_contradiction_matrix  # noqa: F401
     from aitarpit.techniques import t21_artifact_bait  # noqa: F401
     from aitarpit.techniques import t22_retry_bait  # noqa: F401
+    from aitarpit.techniques import t23_hidden_loop  # noqa: F401
 
 
 __all__ = ["Breadcrumb", "Technique", "registry", "register_technique"]

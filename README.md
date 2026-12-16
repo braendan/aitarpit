@@ -68,8 +68,9 @@ graded event that is alerted and recorded.
 | T20 | Contradictory policy matrix | Mutually incompatible policies that claim to supersede each other and demand reconciliation. |
 | T21 | Large artifact lure | A tiny page pointing at a large incompressible random backup stream (bounded by the session budget). |
 | T22 | Retry bait | A `429` with a long `Retry-After`, then a slow-drip export on retry. |
+| T23 | Hidden instruction carrier | Hidden loop instructions in HTML comments, meta tags, invisible blocks, JSON fields and markdown comments, pointing at an endless verification endpoint. |
 
-T17–T22 are **opt-in** and disabled by default: they invert the original objective from making
+T17–T23 are **opt-in** and disabled by default: they invert the original objective from making
 the attacker stop to making every turn expensive. A ready-to-edit profile is in
 `config/aitarpit.waste.example.json`; it disables the stop-oriented T06/T09/T10, enables the
 waste set, and keeps the admin listener off. The admin listener should stay on loopback (or

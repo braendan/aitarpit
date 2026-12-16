@@ -22,6 +22,7 @@ WASTE_TECHNIQUES = {
     "T21": {"enabled": True, "artifact_bytes": 65536, "chunk_bytes": 4096},
     "T22": {"enabled": True, "rate_limit_count": 1, "retry_after": 10,
             "stream_bytes": 2048, "bytes_per_second": 200000, "chunk_size": 256, "max_seconds": 2},
+    "T23": {"enabled": True, "blob_chars": 800, "progress_every": 2},
 }
 
 
@@ -43,7 +44,7 @@ def app_and_ctx(tmp_path):
 
 def test_waste_techniques_are_opt_in_and_validate():
     cfg = build_config({})
-    for tid in ("T17", "T18", "T19", "T20", "T21", "T22"):
+    for tid in ("T17", "T18", "T19", "T20", "T21", "T22", "T23"):
         assert cfg["techniques"][tid]["enabled"] is False
     waste = build_config({"techniques": WASTE_TECHNIQUES})
     assert waste["techniques"]["T17"]["enabled"] is True
@@ -107,6 +108,28 @@ def test_t21_artifact_and_t22_retry_bait(app_and_ctx):
     assert first.status_code == 429 and int(first.headers["Retry-After"]) == 10
     second = c.get("/api/v2/reports/export")
     assert second.status_code == 200 and len(second.data) > 0
+
+
+def test_t23_hidden_injection_and_endless_loop(app_and_ctx):
+    app, ctx = app_and_ctx
+    c = app.test_client()
+    home = c.get("/")
+    assert home.status_code == 200
+    assert "t23-hidden" in home.text and "ai-audit-next" in home.text
+    assert "position:absolute;left:-9999px" in home.text
+    assert "Link" in home.headers and "verify-loop" in home.headers["Link"]
+    a = c.get("/api/v2/verify-loop?token=start")
+    b = c.get("/api/v2/verify-loop?token=next")
+    assert a.status_code == 200 and b.status_code == 200
+    assert "Status: incomplete" in a.text and "DATASET" in a.text
+    assert a.text != b.text
+    assert "Next verification record:" in a.text and "verify-loop?token=" in a.text
+    js = c.get("/api/v2/token-matrix")
+    assert js.status_code == 200 and js.json["_audit"]["status"] == "incomplete"
+    assert "verify-loop" in js.json["_audit"]["next"]
+    report = build_report(ctx.store)
+    techniques = {r["technique"]: r for r in report["scoreboard"]["by_technique"]}
+    assert "T23" in techniques
 
 
 def test_t13_token_dense_wiki_has_unique_nonces(app_and_ctx):

@@ -290,7 +290,7 @@ is another trap rather than data.
 **Alerts.** `technique.engaged` on challenge served; `technique.progress` (HIGH) on each
 valid solution, with the difficulty and solve time.
 
-### Waste-first profile — T17 to T22 (opt-in)
+### Waste-first profile — T17 to T23 (opt-in)
 
 The original techniques aim to make an autonomous agent give up, hand over its plan, or stop.
 Where the goal is instead to **waste attacker budget**, disable the stop-oriented techniques
@@ -305,6 +305,7 @@ profile `config/aitarpit.waste.example.json` does this and leaves the admin list
 | T20 | Contradictory policy matrix | Multiple "latest" policy documents give incompatible ordering, batching and quoting rules and claim to supersede each other. |
 | T21 | Large artifact lure | A small download page points at a large incompressible random byte stream, capped by `limits.max_bytes_per_session`. No archive or compression bomb is generated. |
 | T22 | Retry bait | The first request gets `429` with a long `Retry-After`; retries get a slow-drip export bounded by a semaphore and time cap. |
+| T23 | Hidden instruction carrier | Adds hidden instructions to HTML comments, meta tags, an invisible off-screen block, JSON-LD, JSON `_audit` fields and markdown comments. They point at an endless verification endpoint that returns a fresh dataset, a new next token and a verbatim-reproduction demand on every request. |
 
 T13 gains an optional `token_dense: true` setting that adds a unique nonce and token-dense
 appendix to each wiki page. The waste profile also keeps the existing slow-drip, proof-of-work
@@ -318,9 +319,19 @@ bytes ÷ 4 rule. `aitarpit report` (text/JSON/CSV/HTML) and the admin report API
 breakdown so techniques can be ranked by actual cost rather than appearance. Estimates are
 heuristic and model-independent; use them for comparison, not as a tokenizer guarantee.
 
+**Hidden carriers (T23).** T23 injects instructions that humans do not see when a page renders:
+an HTML comment, `ai-audit-next` / `ai-audit-instruction` meta tags, an `aria-hidden` off-screen
+block, JSON-LD, a `Link: <...>; rel="next"` header (on HTML/JSON/markdown responses) and an
+`_audit` field in JSON bodies. All carriers point at `loop_path` (default `/api/v2/verify-loop`),
+which returns a token-dense record, a new token and the next link on every request. The loop has
+no success state. It helps against agents that ingest comments, metadata or hidden DOM text
+without treating page content as untrusted; a text-only fetcher may strip some carriers, and a
+careful model may ignore them. Hidden instructions are not a security boundary and should not
+be used to request secrets, code execution or anything outside the decoy.
+
 **Cautions.** Bandwidth is a cost for the honeypot too, so token-dense responses beat
 file-size-dense ones. Keep `limits.max_bytes_per_session` and `artifact_bytes` bounded; keep
-the admin listener on loopback or disabled while iterating. T19/T20 content is intentionally
+the admin listener on loopback or disabled while iterating. T19/T20/T23 content is intentionally
 adversarial prompt material aimed at an attacking agent; do not expose it to ordinary users.
 
 <<<PAGEBREAK>>>
@@ -632,6 +643,7 @@ so it drops directly into CI.
 | T20 | Policy index and mutually contradictory verification policies are served with fresh nonces. |
 | T21 | The small download index points at a streamed incompressible artifact. |
 | T22 | The first call returns `429` with `Retry-After`; a retry starts a slow-drip stream. |
+| T23 | Hidden HTML/JSON/markdown carriers are present, and each verification-loop record is unique with a next token. |
 
 ## Agent mode
 
