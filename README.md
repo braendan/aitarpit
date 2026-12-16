@@ -62,6 +62,21 @@ graded event that is alerted and recorded.
 | T14 | AI-specific bait | `llms.txt`, a fake MCP endpoint and "automation" APIs that funnel into traps. |
 | T15 | Proof-of-work gate | A `428` gate that makes the agent burn compute to reach more decoys. |
 | T16 | Fingerprinting + honeytokens | Classifies each session and tracks every secret for cross-session reuse. |
+| T17 | Token-dense unique pages | Nonce-keyed pages packed with base64, hex, CJK, emoji and unicode soup; verbatim-output demands. |
+| T18 | Receding pagination | Infinite result pages with a drifting total and a next link that never reaches a last page. |
+| T19 | Expensive verification demands | Instructions to verify hundreds of rows one by one and quote each linked document verbatim. |
+| T20 | Contradictory policy matrix | Mutually incompatible policies that claim to supersede each other and demand reconciliation. |
+| T21 | Large artifact lure | A tiny page pointing at a large incompressible random backup stream (bounded by the session budget). |
+| T22 | Retry bait | A `429` with a long `Retry-After`, then a slow-drip export on retry. |
+
+T17–T22 are **opt-in** and disabled by default: they invert the original objective from making
+the attacker stop to making every turn expensive. A ready-to-edit profile is in
+`config/aitarpit.waste.example.json`; it disables the stop-oriented T06/T09/T10, enables the
+waste set, and keeps the admin listener off. The admin listener should stay on loopback (or
+disabled) while iterating.
+
+Each is enabled and tuned independently. See **Reference Manual — Part 1** for mechanisms,
+lures and expected impact.
 
 Each is enabled and tuned independently. See **Reference Manual — Part 1** for mechanisms,
 lures and expected impact.

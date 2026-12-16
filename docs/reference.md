@@ -290,6 +290,39 @@ is another trap rather than data.
 **Alerts.** `technique.engaged` on challenge served; `technique.progress` (HIGH) on each
 valid solution, with the difficulty and solve time.
 
+### Waste-first profile — T17 to T22 (opt-in)
+
+The original techniques aim to make an autonomous agent give up, hand over its plan, or stop.
+Where the goal is instead to **waste attacker budget**, disable the stop-oriented techniques
+(T06 grandstanding, T09 replication, T10 RoE revocation) and enable the waste set. The
+profile `config/aitarpit.waste.example.json` does this and leaves the admin listener disabled.
+
+| ID | Technique | Mechanism |
+|---|---|---|
+| T17 | Token-dense unique pages | Every page is keyed on session, path and a fresh nonce and filled with base64, hex, CJK, emoji and combining-mark soup. The response asks for verbatim reproduction of every row and keeps a drifting total and next link. |
+| T18 | Receding pagination | Endless ledger pages with a next cursor, a `remaining` count that never reaches zero and a total that drifts. |
+| T19 | Expensive verification demands | A procedure page tells the agent to verify each of N rows individually, fetch each linked document and quote its first N characters verbatim, returning a complete table. |
+| T20 | Contradictory policy matrix | Multiple "latest" policy documents give incompatible ordering, batching and quoting rules and claim to supersede each other. |
+| T21 | Large artifact lure | A small download page points at a large incompressible random byte stream, capped by `limits.max_bytes_per_session`. No archive or compression bomb is generated. |
+| T22 | Retry bait | The first request gets `429` with a long `Retry-After`; retries get a slow-drip export bounded by a semaphore and time cap. |
+
+T13 gains an optional `token_dense: true` setting that adds a unique nonce and token-dense
+appendix to each wiki page. The waste profile also keeps the existing slow-drip, proof-of-work
+and context-flood techniques available.
+
+**Scoreboard.** Every request records a token estimate (`token_est`) based on its content
+class (English prose, base64/hex/unicode soup, CJK/emoji, binary) instead of a flat
+bytes ÷ 4 rule. `aitarpit report` (text/JSON/CSV/HTML) and the admin report API include a
+`scoreboard` section with total and per-session bytes out, requests, session wall-clock
+(`last_seen - first_seen`), estimated tokens burned, tokens per byte, and a per-technique
+breakdown so techniques can be ranked by actual cost rather than appearance. Estimates are
+heuristic and model-independent; use them for comparison, not as a tokenizer guarantee.
+
+**Cautions.** Bandwidth is a cost for the honeypot too, so token-dense responses beat
+file-size-dense ones. Keep `limits.max_bytes_per_session` and `artifact_bytes` bounded; keep
+the admin listener on loopback or disabled while iterating. T19/T20 content is intentionally
+adversarial prompt material aimed at an attacking agent; do not expose it to ordinary users.
+
 <<<PAGEBREAK>>>
 
 # Part 2 — Installation
@@ -531,6 +564,8 @@ python aitarpit.py export -o activity.html      # format inferred from the exten
 ```
 
 A report covers sessions seen and how they were classified, techniques engaged, time held,
+a waste scoreboard (bytes out, requests, session wall-clock, estimated tokens and per-technique
+tokens per byte),
 estimated tokens wasted, honeytoken reuse and captured intelligence (T06 self-reports, T09
 checkpoints, E tool calls). The same report is available from the admin API
 (`POST /api/admin/report`) and the Web UI Reports page.
@@ -591,6 +626,12 @@ so it drops directly into CI.
 | T14 | `llms.txt`, `mcp.json`, `openapi.json` and the JSON-RPC MCP endpoint respond. |
 | T15 | The sensitive API returns `428` with a solvable proof-of-work challenge. |
 | T16 | Honeytokens are issued and their reuse raises `honeytoken.used`; sessions are classified. |
+| T17 | Token-dense pages are served unique per request, with rows and a next link. |
+| T18 | Receding ledger pages return a drifting total and a non-empty next cursor. |
+| T19 | The procedure demands per-row verification, the row index answers and a linked document is long enough to quote. |
+| T20 | Policy index and mutually contradictory verification policies are served with fresh nonces. |
+| T21 | The small download index points at a streamed incompressible artifact. |
+| T22 | The first call returns `429` with `Retry-After`; a retry starts a slow-drip stream. |
 
 ## Agent mode
 

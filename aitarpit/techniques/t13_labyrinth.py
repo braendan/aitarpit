@@ -17,6 +17,7 @@ from flask import Blueprint, g, request
 from aitarpit.decoy.pages import render_page
 from aitarpit.events import TECHNIQUE_ENGAGED, TECHNIQUE_PROGRESS
 from aitarpit.techniques import Breadcrumb, Technique, register_technique
+from aitarpit.waste import dense_text, fresh_nonce
 
 _TOPICS = ["runbook", "network", "backup", "onboarding", "incident", "vpn", "database", "release",
            "architecture", "credentials", "monitoring", "procedure", "inventory", "access", "migration"]
@@ -28,6 +29,8 @@ PAGE_BODY = """
 <p>Last edited by {{ author }} &middot; revision {{ rev }}.</p>
 <h3>Sub-pages</h3>
 <ul class="links">{% for l in links %}<li><a href="{{ l.href }}">{{ l.label }}</a></li>{% endfor %}</ul>
+{% if appendix %}<h3>Appendix checksum</h3><pre>{{ appendix }}</pre>{% endif %}
+<p>Page nonce: {{ nonce }}</p>
 """
 
 
@@ -40,12 +43,14 @@ class Labyrinth(Technique):
         "root": "/wiki/",
         "links_per_page": 6,
         "depth_milestones": [10, 25, 50, 100],
+        "token_dense": False,
     }
     config_schema = {
         "properties": {
             "root": {"type": "string", "pattern": "^/.*/$"},
             "links_per_page": {"type": "integer", "minimum": 1, "maximum": 50},
             "depth_milestones": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+            "token_dense": {"type": "boolean"},
         }
     }
 
@@ -120,9 +125,18 @@ class Labyrinth(Technique):
         intro = (f"Internal documentation for {self.persona.company}. This page covers "
                  f"{r.choice(_TOPICS)} procedures for the {r.choice(self.persona.services or ['intranet'])} service. "
                  f"See the sub-pages for details.")
+        session = getattr(g, "tarpit_session", None)
+        sid = session.id if session else None
+        nonce = fresh_nonce(sid, request.path, sub)
+        appendix = ""
+        if self.config.get("token_dense"):
+            appendix = dense_text(self.persona, 768, "T13", sid or "anon", sub, nonce=nonce)
+            g.tarpit_content_class = "token_dense"
+            g.tarpit_token_style = "token_dense"
+            g.tarpit_token_rate = 0.55
         return render_page(self.ctx, f"{title} - Wiki", PAGE_BODY, heading=title, intro=intro,
                            author=r.choice(self.persona.employees).username, rev=r.randint(2, 480),
-                           links=self._links(sub, depth))
+                           links=self._links(sub, depth), nonce=nonce, appendix=appendix)
 
     def _account(self, depth: int) -> None:
         """Emit engaged on first visit and progress at depth milestones.

@@ -89,7 +89,14 @@ class AdminEngine:
         since = params.get("since")
         limit = int(params.get("limit") or 200)
         self.ctx.sessions.flush()
-        rows = self.ctx.store.list_sessions(float(since) if since else None, min(limit, 5000))
+        cutoff = float(since) if since else None
+        rows = self.ctx.store.list_sessions(cutoff, min(limit, 5000))
+        sb = {r["id"]: r for r in self.ctx.store.scoreboard(cutoff)["sessions"]}
+        for row in rows:
+            extra = sb.get(row["id"], {})
+            row["wall_seconds"] = extra.get("wall_seconds", 0.0)
+            row["est_tokens_wasted"] = extra.get("est_tokens_wasted", 0.0)
+            row["tokens_per_byte"] = extra.get("tokens_per_byte", 0.0)
         return make_function_result(True, "", {"sessions": rows})
 
     def session(self, params: dict) -> tuple:

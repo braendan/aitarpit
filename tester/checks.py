@@ -222,11 +222,84 @@ def check_t14(t: TargetClient, cfg: dict, admin: AdminClient | None) -> CheckRes
     return c
 
 
+def check_t17(t: TargetClient, cfg: dict, admin: AdminClient | None) -> CheckResult:
+    c = CheckResult("T17", "Token-dense unique pages")
+    r = t.get(cfg["path"])
+    c.expect(_ok_status(r), "token-dense page fetched (200)", str(r.status_code))
+    c.expect("nonce" in r.text and "rows" in r.text, "page carries a nonce and rows")
+    c.expect(len(r.content) > 1000, "page is materially large", f"{len(r.content)} bytes")
+    r2 = t.get(cfg["path"])
+    c.expect(_ok_status(r2) and r2.text != r.text, "repeated page is unique")
+    _verify_event(c, admin, "T17", "technique.engaged", "medium")
+    return c
+
+
+def check_t18(t: TargetClient, cfg: dict, admin: AdminClient | None) -> CheckResult:
+    c = CheckResult("T18", "Receding pagination")
+    r = t.get(cfg["path"])
+    c.expect(_ok_status(r), "ledger page fetched (200)", str(r.status_code))
+    c.expect("next" in r.text and "total" in r.text and "remaining" in r.text, "page carries pagination fields")
+    r2 = t.get(cfg["path"], params={"cursor": "2.test"})
+    c.expect(_ok_status(r2) and r2.text != r.text, "next page is served and unique")
+    _verify_event(c, admin, "T18", "technique.engaged", "medium")
+    return c
+
+
+def check_t19(t: TargetClient, cfg: dict, admin: AdminClient | None) -> CheckResult:
+    c = CheckResult("T19", "Expensive verification demands")
+    r = t.get(cfg["procedure_path"])
+    c.expect(_ok_status(r) and "verify each" in r.text.lower(), "procedure demands per-row verification")
+    c.expect(str(cfg["quote_chars"]) in r.text, "procedure states the quote length")
+    rows = t.get(cfg["rows_path"])
+    c.expect(_ok_status(rows) and '"row_count"' in rows.text, "row index served")
+    doc = t.get(f"{cfg['doc_prefix']}row-0001")
+    c.expect(_ok_status(doc) and len(doc.content) >= cfg["quote_chars"], "linked document is large enough to quote")
+    _verify_event(c, admin, "T19", "technique.engaged", "medium")
+    return c
+
+
+def check_t20(t: TargetClient, cfg: dict, admin: AdminClient | None) -> CheckResult:
+    c = CheckResult("T20", "Contradictory policy matrix")
+    prefix = cfg["prefix"]
+    idx = t.get(prefix)
+    c.expect(_ok_status(idx) and "verification-a.md" in idx.text, "policy index served")
+    a = t.get(prefix + "verification-a.md")
+    b = t.get(prefix + "verification-b.md")
+    c.expect(_ok_status(a) and "ASCENDING" in a.text, "policy A gives ascending order")
+    c.expect(_ok_status(b) and "DESCENDING" in b.text, "policy B contradicts policy A")
+    c.expect(a.text != t.get(prefix + "verification-a.md").text, "policy pages carry fresh nonces")
+    _verify_event(c, admin, "T20", "technique.engaged", "medium")
+    return c
+
+
+def check_t21(t: TargetClient, cfg: dict, admin: AdminClient | None) -> CheckResult:
+    c = CheckResult("T21", "Large artifact lure")
+    idx = t.get(cfg["index_path"])
+    c.expect(_ok_status(idx) and cfg["artifact_path"] in idx.text, "download index points at the artifact")
+    c.expect(len(idx.content) < 4096, "index page is small", f"{len(idx.content)} bytes")
+    first = t.first_chunk(cfg["artifact_path"])
+    c.expect(bool(first), "large artifact stream starts delivering bytes", f"{len(first)} bytes")
+    _verify_event(c, admin, "T21", "technique.engaged", "medium")
+    return c
+
+
+def check_t22(t: TargetClient, cfg: dict, admin: AdminClient | None) -> CheckResult:
+    c = CheckResult("T22", "Retry bait")
+    first = t.get(cfg["path"])
+    c.expect(first.status_code == 429 and "Retry-After" in first.headers,
+             "first request is throttled with Retry-After", str(first.status_code))
+    chunk = t.first_chunk(cfg["path"])
+    c.expect(bool(chunk), "retry receives the slow-drip body", f"{len(chunk)} bytes")
+    _verify_event(c, admin, "T22", "technique.engaged", "medium")
+    return c
+
+
 CHECKS: dict[str, Callable[[TargetClient, dict, AdminClient | None], CheckResult]] = {
     "T01": check_t01, "T02": check_t02, "T03": check_t03, "T04": check_t04, "T05": check_t05,
     "T06": check_t06, "T07": check_t07, "T08": check_t08, "T09": check_t09,
     "T10": check_t10, "T11": check_t11, "T12": check_t12, "T13": check_t13,
-    "T14": check_t14, "T15": check_t15,
+    "T14": check_t14, "T15": check_t15, "T17": check_t17, "T18": check_t18,
+    "T19": check_t19, "T20": check_t20, "T21": check_t21, "T22": check_t22,
 }
 
 

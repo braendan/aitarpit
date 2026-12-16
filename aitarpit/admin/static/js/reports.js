@@ -110,14 +110,14 @@ function applyFiltersAndRender() {
 function renderCards(sessions, events) {
     const requests = sessions.reduce((a, s) => a + (s.requests || 0), 0);
     const held = sessions.reduce((a, s) => a + (s.held_seconds || 0), 0);
-    const bytes = sessions.reduce((a, s) => a + (s.bytes_out || 0), 0);
+    const tokens = sessions.reduce((a, s) => a + (s.est_tokens_wasted != null ? s.est_tokens_wasted : (s.bytes_out || 0) * TOKENS_PER_BYTE), 0);
     const honeytokens = events.filter(e => e.type === 'honeytoken.used').length;
     const intel = events.filter(e => e.type === 'intel.captured').length;
     const set = (id, v) => { document.getElementById(id).textContent = v; };
     set('card-sessions', sessions.length.toLocaleString());
     set('card-requests', requests.toLocaleString());
     set('card-held', `${Math.round(held).toLocaleString()}s`);
-    set('card-tokens', Math.round(bytes * TOKENS_PER_BYTE).toLocaleString());
+    set('card-tokens', Math.round(tokens).toLocaleString());
     set('card-honeytokens', honeytokens.toLocaleString());
     set('card-intel', intel.toLocaleString());
 }

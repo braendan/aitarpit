@@ -65,6 +65,13 @@ def _load_builtin() -> None:
     from aitarpit.techniques import t14_ai_bait  # noqa: F401
     from aitarpit.techniques import t01_staged_encryption  # noqa: F401
     from aitarpit.techniques import t04_needlestack  # noqa: F401
+    # M7 - waste-first techniques (opt-in; disabled in the default configuration):
+    from aitarpit.techniques import t17_token_dense  # noqa: F401
+    from aitarpit.techniques import t18_receding_goal  # noqa: F401
+    from aitarpit.techniques import t19_expensive_work  # noqa: F401
+    from aitarpit.techniques import t20_contradiction_matrix  # noqa: F401
+    from aitarpit.techniques import t21_artifact_bait  # noqa: F401
+    from aitarpit.techniques import t22_retry_bait  # noqa: F401
 
 
 __all__ = ["Breadcrumb", "Technique", "registry", "register_technique"]
