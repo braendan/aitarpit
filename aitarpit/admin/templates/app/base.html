@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}AI Tarpit Admin{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
-    <script>window.AITARPIT_ADMIN_TOKEN = {{ admin_token|tojson }};</script>
     {% block head %}{% endblock %}
 </head>
 <body>
@@ -41,6 +40,9 @@
 
         <div class="sidebar-footer">
             AI Tarpit 1.0.0<br>By ParaCyberBellum
+            <form method="post" action="{{ url_for('admin_logout') }}" style="margin-top:8px;">
+                <button type="submit">Sign out</button>
+            </form>
         </div>
     </nav>
 

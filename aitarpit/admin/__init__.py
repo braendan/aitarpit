@@ -8,10 +8,12 @@ Follows the PCB application design system backend contract: API envelope,
 from __future__ import annotations
 
 import hmac
+import secrets
 from functools import wraps
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
-from flask import Flask, redirect, render_template, request, url_for
+from flask import Flask, redirect, render_template, request, session, url_for
 
 from aitarpit.admin.engine import AdminEngine
 
@@ -76,13 +78,15 @@ def _engine_response(outcome: tuple, fail_code: int = 422) -> Any:
     return make_api_response(result, message, data if result else {}, 200 if result else fail_code, True)
 
 
-def create_admin_app(ctx, token: str) -> Flask:
+def create_admin_app(ctx, token: str, host: str | None = None) -> Flask:
     """Build the admin Flask application.
 
     Args:
         ctx: The TarpitContext.
         token: The admin token every API call must present
                (``Authorization: Bearer <token>`` or ``X-Admin-Token``).
+        host: Optional configured admin bind host, added to the accepted Host
+              header names. Loopback names are always accepted.
 
     Returns:
         The Flask app serving the admin surface.
@@ -93,20 +97,91 @@ def create_admin_app(ctx, token: str) -> Flask:
     app.config["TEMPLATES_AUTO_RELOAD"] = True
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
     app.config["TARPIT_CTX"] = ctx
+    app.secret_key = secrets.token_bytes(32)
+    app.config.update(
+        SESSION_COOKIE_NAME="aitarpit_admin",
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Strict",
+    )
     engine = AdminEngine(ctx)
     app.config["TARPIT_ENGINE"] = engine
+
+    allowed_hosts = {"localhost", "127.0.0.1", "::1"}
+    if host:
+        normalized_host = host.strip("[]").lower()
+        if normalized_host not in ("", "*", "0.0.0.0", "::"):
+            allowed_hosts.add(normalized_host)
+
+    def _token_matches(candidate: str) -> bool:
+        return bool(candidate) and hmac.compare_digest(candidate, token)
 
     def _presented_token() -> str:
         auth = request.headers.get("Authorization", "")
         value = auth[7:] if auth.lower().startswith("bearer ") else request.headers.get(TOKEN_HEADER, "")
         return value.strip()
 
+    def _authenticated() -> bool:
+        return bool(session.get("admin_authenticated")) or _token_matches(_presented_token())
+
+    def _request_hostname() -> str:
+        try:
+            return (urlsplit("//" + request.host).hostname or "").lower()
+        except ValueError:
+            return ""
+
+    def _safe_next(value: str | None) -> str:
+        if value and value.startswith("/") and not value.startswith("//") and "\\" not in value:
+            return value
+        return url_for("admin_dashboard")
+
     @app.before_request
     def _auth() -> Any:
-        result = None
-        if request.path.startswith("/api/") and not hmac.compare_digest(_presented_token(), token):
-            result = make_api_response(False, "Forbidden", {}, 403, True)
-        return result
+        # Reject unexpected Host headers so a browser cannot be rebound to the
+        # loopback admin listener via DNS rebinding.
+        if _request_hostname() not in allowed_hosts:
+            if request.path.startswith("/api/"):
+                return make_api_response(False, "Forbidden host", {}, 403, True)
+            return "Forbidden host", 403
+        if request.path in ("/login", "/logout") or request.path.startswith("/static/"):
+            return None
+        if request.path.startswith("/api/") and not _authenticated():
+            return make_api_response(False, "Forbidden", {}, 403, True)
+        if not _authenticated():
+            if request.method in ("GET", "HEAD"):
+                next_path = request.full_path if request.query_string else request.path
+                return redirect(url_for("admin_login", next=next_path))
+            return make_api_response(False, "Forbidden", {}, 403, True)
+        return None
+
+    @app.route("/login", methods=["GET", "POST"])
+    def admin_login() -> Any:
+        """Authenticate with the admin token and establish a session cookie.
+
+        Returns:
+            The login form, a redirect on success, or a 403 on a bad token.
+        """
+        error = ""
+        next_path = request.args.get("next") or request.form.get("next") or ""
+        status = 200
+        if request.method == "POST":
+            candidate = _presented_token() or (request.form.get("token") or "").strip()
+            if _token_matches(candidate):
+                session.clear()
+                session["admin_authenticated"] = True
+                return redirect(_safe_next(next_path))
+            error = "Invalid admin token."
+            status = 403
+        return render_template("app/login.html", error=error, next=next_path), status
+
+    @app.post("/logout")
+    def admin_logout() -> Any:
+        """Clear the authenticated admin session.
+
+        Returns:
+            A redirect to the login page.
+        """
+        session.clear()
+        return redirect(url_for("admin_login"))
 
     @app.get("/api/admin/health")
     def api_admin_health() -> Any:
@@ -254,7 +329,7 @@ def create_admin_app(ctx, token: str) -> Flask:
 
     # ------------------------------------------------------------------ Web UI pages
     def _page(name: str) -> Any:
-        return render_template(f"app/{name}.html", admin_token=token)
+        return render_template(f"app/{name}.html")
 
     @app.get("/")
     def admin_root() -> Any:

@@ -1,20 +1,18 @@
-/* AI Tarpit Admin - API wrapper that attaches the admin token.
+/* AI Tarpit Admin - API wrapper for the session-authenticated admin UI.
  *
- * The admin UI is same-origin with the token-protected API. The token is
- * injected into the page by the server (loopback-only surface) and attached
- * here so page scripts can use apiFetch's envelope contract via adminFetch.
+ * The admin UI is same-origin with the token-protected API. After signing in,
+ * the browser sends the HttpOnly admin session cookie automatically; no token
+ * is embedded in the page source.
  */
 
 /**
- * Fetch an admin API endpoint, attaching the admin token header.
+ * Fetch an admin API endpoint using the same-origin admin session cookie.
  * @param {string} url
  * @param {object} options - fetch options (body may be an object)
  * @returns {Promise<object>} the parsed API envelope
  */
 async function adminFetch(url, options = {}) {
-    const merged = { ...options };
-    merged.headers = { ...(options.headers || {}), 'X-Admin-Token': window.AITARPIT_ADMIN_TOKEN || '' };
-    return apiFetch(url, merged);
+    return apiFetch(url, options);
 }
 
 /**
