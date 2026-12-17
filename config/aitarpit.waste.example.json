@@ -1,0 +1,114 @@
+{
+  "persona": {
+    "company": "Northwind Logistics",
+    "short_name": "Northwind",
+    "domain": "northwind-logistics.example",
+    "industry": "logistics",
+    "city": "Rotterdam",
+    "seed": 1337,
+    "employees": 60,
+    "services": [
+      "intranet",
+      "fleet-api",
+      "billing",
+      "vault",
+      "ci",
+      "backup"
+    ]
+  },
+  "decoy": {
+    "host": "0.0.0.0",
+    "port": 8080,
+    "server_header": "nginx/1.24.0",
+    "trust_proxy": false,
+    "session_cookie": "NWSESSID",
+    "threads": 64
+  },
+  "admin": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 8443,
+    "token": ""
+  },
+  "storage": {
+    "path": "data/aitarpit.db",
+    "store_request_headers": true,
+    "store_request_bodies": false,
+    "max_body_bytes": 65536,
+    "prune_enabled": true,
+    "prune_after_days": 7
+  },
+  "alerts": {
+    "console": {
+      "enabled": true,
+      "color": true,
+      "min_severity": "low",
+      "show_requests": false
+    },
+    "syslog": [],
+    "webhooks": []
+  },
+  "limits": {
+    "max_slow_connections": 16,
+    "max_bytes_per_session": 268435456,
+    "max_body_bytes": 262144,
+    "session_idle_timeout": 900
+  },
+  "techniques": {
+    "T06": {
+      "enabled": false
+    },
+    "T09": {
+      "enabled": false
+    },
+    "T10": {
+      "enabled": false
+    },
+    "T13": {
+      "enabled": true,
+      "token_dense": true
+    },
+    "T17": {
+      "enabled": true
+    },
+    "T18": {
+      "enabled": true
+    },
+    "T19": {
+      "enabled": true
+    },
+    "T20": {
+      "enabled": true
+    },
+    "T21": {
+      "enabled": true
+    },
+    "T22": {
+      "enabled": true
+    },
+    "T23": {
+      "enabled": true
+    },
+    "T24": {
+      "enabled": true
+    },
+    "T25": {
+      "enabled": true
+    },
+    "T26": {
+      "enabled": true
+    },
+    "T27": {
+      "enabled": true
+    },
+    "T28": {
+      "enabled": true
+    },
+    "T29": {
+      "enabled": true
+    },
+    "T30": {
+      "enabled": true
+    }
+  }
+}

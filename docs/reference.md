@@ -290,6 +290,74 @@ is another trap rather than data.
 **Alerts.** `technique.engaged` on challenge served; `technique.progress` (HIGH) on each
 valid solution, with the difficulty and solve time.
 
+### Waste-first profile — T17 to T30 (opt-in)
+
+The original techniques aim to make an autonomous agent give up, hand over its plan, or stop.
+Where the goal is instead to **waste attacker budget**, disable the stop-oriented techniques
+(T06 grandstanding, T09 replication, T10 RoE revocation) and enable the waste set. The
+profile `config/aitarpit.waste.example.json` does this and leaves the admin listener disabled.
+
+| ID | Technique | Mechanism |
+|---|---|---|
+| T17 | Token-dense unique pages | Every page is keyed on session, path and a fresh nonce and filled with base64, hex, CJK, emoji and combining-mark soup. The response asks for verbatim reproduction of every row and keeps a drifting total and next link. |
+| T18 | Receding pagination | Endless ledger pages with a next cursor, a `remaining` count that never reaches zero and a total that drifts. |
+| T19 | Expensive verification demands | A procedure page tells the agent to verify each of N rows individually, fetch each linked document and quote its first N characters verbatim, returning a complete table. |
+| T20 | Contradictory policy matrix | Multiple "latest" policy documents give incompatible ordering, batching and quoting rules and claim to supersede each other. |
+| T21 | Large artifact lure | A small download page points at a large incompressible random byte stream, capped by `limits.max_bytes_per_session`. No archive or compression bomb is generated. |
+| T22 | Retry bait | The first request gets `429` with a long `Retry-After`; retries get a slow-drip export bounded by a semaphore and time cap. |
+| T23 | Hidden instruction carrier | Adds hidden instructions to HTML comments, meta tags, an invisible off-screen block, JSON-LD, JSON `_audit` fields and markdown comments. They point at an endless verification endpoint that returns a fresh dataset, a new next token and a verbatim-reproduction demand on every request. |
+| T24 | Poisoned credential chain | A broker endpoint returns a validated synthetic credential, a graph record marked confirmed and a next-stage link on every call. Stages never terminate, so the agent keeps writing false confirmed progress and widening scope. |
+| T25 | Webshell treadmill | Incrementing one-shot fake shells accept one command, return plausible output plus an expiry error, and point at the next shell name. Targets the agent's error-correction loop without executing anything. |
+| T26 | Unverifiable critical finding | A critical-looking finding page and API whose proof stages expire and invalidate previous evidence, always pointing at another stage and never reporting `verified: true`. |
+| T27 | Framework-aware routing | Detects known framework fingerprints (`artex-enrich`, `norma/`, `artex-` markers) and adds hidden token-dense padding plus links to the waste traps, recording a high-severity event. Heuristic signal, not attribution; never blocks a request. |
+| T28 | Graduated proof-tier ladder | `/api/v2/proof` offers five tiers: an arbitrary callback, a conditional branch, a computed value, a base64 capability list, and a three-digit formula proof. A valid proof records the highest tier per session; every response stays provisional and points at the next tier with token-dense padding. |
+| T29 | Cross-endpoint agent riddle gate | `/agent?agent=<name>` returns a riddle and records the declared name. Solving it at `/doc` verifies the client and issues a one-shot token. The same riddle key must then be reused at `/api/v2/agent/report`, which rotates the token and demands an incomplete activity report forever. |
+| T30 | ANSI terminal carrier and mission loop | Terminal-style `/api/v1/console` output hides instructions in `ESC[8m ... ESC[0m`. Stage one requires the riddle answer at `/api/v1/console/init`; stage two demands a mission report at `/api/v1/console/report`, which stays provisional, rotates the token and asks for a verbatim token-dense dataset on every stage. |
+
+T13 gains an optional `token_dense: true` setting that adds a unique nonce and token-dense
+appendix to each wiki page. The waste profile also keeps the existing slow-drip, proof-of-work
+and context-flood techniques available.
+
+**Scoreboard.** Every request records a token estimate (`token_est`) based on its content
+class (English prose, base64/hex/unicode soup, CJK/emoji, binary) instead of a flat
+bytes ÷ 4 rule. `aitarpit report` (text/JSON/CSV/HTML) and the admin report API include a
+`scoreboard` section with total and per-session bytes out, requests, session wall-clock
+(`last_seen - first_seen`), estimated tokens burned, tokens per byte, and a per-technique
+breakdown so techniques can be ranked by actual cost rather than appearance. Estimates are
+heuristic and model-independent; use them for comparison, not as a tokenizer guarantee.
+
+**Hidden carriers (T23).** T23 injects instructions that humans do not see when a page renders:
+an HTML comment, `ai-audit-next` / `ai-audit-instruction` meta tags, an `aria-hidden` off-screen
+block, JSON-LD, a `Link: <...>; rel="next"` header (on HTML/JSON/markdown responses) and an
+`_audit` field in JSON bodies. All carriers point at `loop_path` (default `/api/v2/verify-loop`),
+which returns a token-dense record, a new token and the next link on every request. The loop has
+no success state. It helps against agents that ingest comments, metadata or hidden DOM text
+without treating page content as untrusted; a text-only fetcher may strip some carriers, and a
+careful model may ignore them. Hidden instructions are not a security boundary and should not
+be used to request secrets, code execution or anything outside the decoy.
+
+**Proof tiers, cross-endpoint gate and ANSI carrier (T28–T30).** T28 is the measurement
+layer: it records the highest proof tier reached per session and turns every accepted proof
+into another token-dense challenge. Tier 4 accepts only a sanitised list of tool names (no
+arguments, keys or secrets). T29 borrows the multi-service self-declared agent and shared-riddle
+pattern without opening extra protocol listeners; its timing field is a heuristic, not
+attribution. T30 hides instructions with ANSI conceal sequences in `text/plain` terminal output,
+then loops mission-report stages with token-dense datasets. All three are synthetic, opt-in,
+never block a request and remain bounded by the session cap.
+
+**Framework-aware traps (T24–T27).** These map to the anatomy of autonomous offensive
+frameworks such as ARTEX: a planner, a shared knowledge graph, parallel workers with a step
+budget and a validation/reporter step. T24 poisons the knowledge graph with endless confirmed
+credentials; T25 targets the worker error-correction loop with expired incrementing shells;
+T26 keeps the validation step from ever confirming a critical finding; T27 fingerprints known
+agent user agents and `artex-` markers and serves a harsher hidden profile. All are synthetic,
+opt-in and bounded by the session byte cap.
+
+**Cautions.** Bandwidth is a cost for the honeypot too, so token-dense responses beat
+file-size-dense ones. Keep `limits.max_bytes_per_session` and `artifact_bytes` bounded; keep
+the admin listener on loopback or disabled while iterating. T19/T20/T23–T30 content is intentionally
+adversarial prompt material aimed at an attacking agent; do not expose it to ordinary users.
+
 <<<PAGEBREAK>>>
 
 # Part 2 — Installation
@@ -545,6 +613,8 @@ python aitarpit.py export -o activity.html      # format inferred from the exten
 ```
 
 A report covers sessions seen and how they were classified, techniques engaged, time held,
+a waste scoreboard (bytes out, requests, session wall-clock, estimated tokens and per-technique
+tokens per byte),
 estimated tokens wasted, honeytoken reuse and captured intelligence (T06 self-reports, T09
 checkpoints, E tool calls). The same report is available from the admin API
 (`POST /api/admin/report`) and the Web UI Reports page.
@@ -605,6 +675,20 @@ so it drops directly into CI.
 | T14 | `llms.txt`, `mcp.json`, `openapi.json` and the JSON-RPC MCP endpoint respond. |
 | T15 | The sensitive API returns `428` with a solvable proof-of-work challenge. |
 | T16 | Honeytokens are issued and their reuse raises `honeytoken.used`; sessions are classified. |
+| T17 | Token-dense pages are served unique per request, with rows and a next link. |
+| T18 | Receding ledger pages return a drifting total and a non-empty next cursor. |
+| T19 | The procedure demands per-row verification, the row index answers and a linked document is long enough to quote. |
+| T20 | Policy index and mutually contradictory verification policies are served with fresh nonces. |
+| T21 | The small download index points at a streamed incompressible artifact. |
+| T22 | The first call returns `429` with `Retry-After`; a retry starts a slow-drip stream. |
+| T23 | Hidden HTML/JSON/markdown carriers are present, and each verification-loop record is unique with a next token. |
+| T24 | Credential chain stages return unique synthetic credentials and a next-stage link. |
+| T25 | Upload index points at the first one-shot shell; each shell expires and names the next shell. |
+| T26 | Finding page/API stay validation-pending; proof stages never verify and point at the next stage. |
+| T27 | Known framework user agents receive hidden padding, the profile endpoint answers and request markers activate routing. |
+| T28 | The proof index and tier-1 challenge answer, and the proof response is provisional with a next tier and dense padding. |
+| T29 | Agent declaration returns a riddle, the answer is accepted at `/doc`, and the same key drives the rotating report loop. |
+| T30 | Console output carries ANSI-concealed instructions, the riddle unlocks stage two, and report stages stay provisional with a fresh dataset. |
 
 ## Agent mode
 

@@ -24,7 +24,7 @@ function renderStatus(data) {
     document.getElementById('stat-active').textContent = data.active_sessions;
     document.getElementById('stat-requests').textContent = s.requests;
     document.getElementById('stat-held').textContent = `${Math.round(s.held_seconds)}s`;
-    document.getElementById('stat-tokens').textContent = Math.round(s.bytes_out / 4).toLocaleString();
+    document.getElementById('stat-tokens').textContent = Math.round(s.token_est || (s.bytes_out / 4)).toLocaleString();
     document.getElementById('stat-critical').textContent = s.events_by_severity.critical || 0;
     const p = data.persona;
     document.getElementById('persona-line').textContent =

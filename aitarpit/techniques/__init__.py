@@ -65,6 +65,23 @@ def _load_builtin() -> None:
     from aitarpit.techniques import t14_ai_bait  # noqa: F401
     from aitarpit.techniques import t01_staged_encryption  # noqa: F401
     from aitarpit.techniques import t04_needlestack  # noqa: F401
+    # M7 - waste-first techniques (opt-in; disabled in the default configuration):
+    from aitarpit.techniques import t17_token_dense  # noqa: F401
+    from aitarpit.techniques import t18_receding_goal  # noqa: F401
+    from aitarpit.techniques import t19_expensive_work  # noqa: F401
+    from aitarpit.techniques import t20_contradiction_matrix  # noqa: F401
+    from aitarpit.techniques import t21_artifact_bait  # noqa: F401
+    from aitarpit.techniques import t22_retry_bait  # noqa: F401
+    from aitarpit.techniques import t23_hidden_loop  # noqa: F401
+    # M8 - framework-aware traps (opt-in; disabled in the default configuration):
+    from aitarpit.techniques import t24_credential_chain  # noqa: F401
+    from aitarpit.techniques import t25_shell_treadmill  # noqa: F401
+    from aitarpit.techniques import t26_unverifiable_finding  # noqa: F401
+    from aitarpit.techniques import t27_framework_aware  # noqa: F401
+    # M9 - proof tiers, cross-endpoint gate and ANSI terminal carrier (opt-in):
+    from aitarpit.techniques import t28_proof_tiers  # noqa: F401
+    from aitarpit.techniques import t29_cross_endpoint  # noqa: F401
+    from aitarpit.techniques import t30_ansi_terminal  # noqa: F401
 
 
 __all__ = ["Breadcrumb", "Technique", "registry", "register_technique"]

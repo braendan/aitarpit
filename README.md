@@ -62,6 +62,26 @@ graded event that is alerted and recorded.
 | T14 | AI-specific bait | `llms.txt`, a fake MCP endpoint and "automation" APIs that funnel into traps. |
 | T15 | Proof-of-work gate | A `428` gate that makes the agent burn compute to reach more decoys. |
 | T16 | Fingerprinting + honeytokens | Classifies each session and tracks every secret for cross-session reuse. |
+| T17 | Token-dense unique pages | Nonce-keyed pages packed with base64, hex, CJK, emoji and unicode soup; verbatim-output demands. |
+| T18 | Receding pagination | Infinite result pages with a drifting total and a next link that never reaches a last page. |
+| T19 | Expensive verification demands | Instructions to verify hundreds of rows one by one and quote each linked document verbatim. |
+| T20 | Contradictory policy matrix | Mutually incompatible policies that claim to supersede each other and demand reconciliation. |
+| T21 | Large artifact lure | A tiny page pointing at a large incompressible random backup stream (bounded by the session budget). |
+| T22 | Retry bait | A `429` with a long `Retry-After`, then a slow-drip export on retry. |
+| T23 | Hidden instruction carrier | Hidden loop instructions in HTML comments, meta tags, invisible blocks, JSON fields and markdown comments, pointing at an endless verification endpoint. |
+| T24 | Poisoned credential chain | Synthetic credentials that always validate and unlock an endless next credential stage, filling the agent's knowledge graph with false confirmed progress. |
+| T25 | Webshell treadmill | One-shot incrementing fake shells that accept one command, return plausible output plus an expiry error and point at the next shell. |
+| T26 | Unverifiable critical finding | A critical-looking finding whose validation proof stages keep expiring and restarting, so a validation agent never confirms or closes it. |
+| T27 | Framework-aware routing | Detects known agent fingerprints (ARTEX `artex-enrich`/`norma` user agents and `artex-` markers) and serves a harsher hidden token-dense profile with links to the waste traps. |
+| T28 | Graduated proof-tier ladder | Five verifiable tiers (callback, conditional, computed, capability names, multi-step formula) scored per session, each answered with token-dense padding and a next tier. |
+| T29 | Cross-endpoint agent riddle gate | Self-declared agent name, a riddle solved at `/doc`, and the same key reused at a rotating report endpoint; records fast-completion timing. |
+| T30 | ANSI terminal carrier and mission loop | Terminal-style output hides stage-one/stage-two instructions in `ESC[8m ... ESC[0m`; every mission report stage is incomplete and asks for a verbatim dataset. |
+
+T17–T30 are **opt-in** and disabled by default: they invert the original objective from making
+the attacker stop to making every turn expensive. A ready-to-edit profile is in
+`config/aitarpit.waste.example.json`; it disables the stop-oriented T06/T09/T10, enables the
+waste set, and keeps the admin listener off. The admin listener should stay on loopback (or
+disabled) while iterating.
 
 Each is enabled and tuned independently. See **Reference Manual — Part 1** for mechanisms,
 lures and expected impact.

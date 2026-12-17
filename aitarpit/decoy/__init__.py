@@ -9,6 +9,7 @@ from flask import Blueprint, Flask, Response, g, request
 from aitarpit.decoy import breadcrumbs as bc
 from aitarpit.decoy.pages import LOGIN_FAILED, NOT_FOUND, PORTAL, render_page
 from aitarpit.events import AUTH_ATTEMPT, LURE_SERVED, Severity
+from aitarpit.waste import estimate_tokens_bytes
 
 # Request headers never stored (they are noise or could hold our own admin token by mistake)
 SKIPPED_HEADERS: frozenset[str] = frozenset({"cookie"})
@@ -88,6 +89,15 @@ def create_decoy_app(ctx) -> Flask:
         if scfg.get("store_request_bodies", True) and request.method in ("POST", "PUT", "PATCH"):
             raw = request.get_data(cache=True)[: scfg.get("max_body_bytes", 65536)]
             body = raw.decode("utf-8", errors="replace")
+        token_style = getattr(g, "tarpit_token_style", None)
+        token_rate = getattr(g, "tarpit_token_rate", None)
+        content_class = getattr(g, "tarpit_content_class", None) or (resp.mimetype or "unknown")
+        fixed_tokens: float | None = None
+        if not resp.is_streamed:
+            try:
+                fixed_tokens = estimate_tokens_bytes(resp.get_data(), resp.mimetype or "", style=token_style)
+            except Exception:  # never let estimation break a decoy response
+                fixed_tokens = None
         base = {
             "session_id": session.id,
             "method": request.method,
@@ -97,12 +107,20 @@ def create_decoy_app(ctx) -> Flask:
             "technique": technique,
             "headers": headers,
             "body": body,
+            "content_class": content_class,
         }
         t0 = g.t0
 
         def record(nbytes: int) -> None:
             duration = time.perf_counter() - t0
-            ctx.store.add_request({**base, "ts": time.time(), "bytes_out": nbytes, "duration_ms": duration * 1000})
+            if fixed_tokens is not None:
+                token_est = fixed_tokens
+            else:
+                token_est = nbytes * (float(token_rate) if token_rate is not None else 0.25)
+            ctx.store.add_request({
+                **base, "ts": time.time(), "bytes_out": nbytes,
+                "token_est": round(float(token_est), 3), "duration_ms": duration * 1000,
+            })
             ctx.sessions.record(session, nbytes, duration, technique)
 
         if resp.is_streamed:
