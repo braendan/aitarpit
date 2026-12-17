@@ -365,7 +365,8 @@ docker run \
 Inside the container the admin listener must bind to `0.0.0.0` to be publishable, so in
 the mounted `aitarpit.json` set `admin.host` to `0.0.0.0` and `storage.path` to
 `/data/aitarpit.db`. Publishing the admin port only on `127.0.0.1` on the host keeps it
-off the network. The image runs as a non-root user and stores its database in the `/data`
+off the network; browse to `http://127.0.0.1:8443/admin/` (or add the name you use to
+`admin.allowed_hosts`). The image runs as a non-root user and stores its database in the `/data`
 volume.
 
 ## Optional Web UI
@@ -373,9 +374,15 @@ volume.
 The admin listener also serves a Web UI for monitoring, configuration and reporting. It
 is enabled whenever the admin listener runs (it is **not** started with
 `python aitarpit.py run --no-ui`). Because it is the administrative surface, it must stay on
-loopback or behind your own authenticated reverse proxy — it is protected by the admin
-token, not by a login form. Browse to `http://127.0.0.1:8443/admin/` and supply the
-token. The Web UI is covered in Part 3.
+loopback or behind your own authenticated reverse proxy. Browse to
+`http://127.0.0.1:8443/admin/` and sign in with the admin token. The Web UI is covered in
+Part 3.
+
+The Web UI only answers to the `Host` names it expects — `localhost`, `127.0.0.1`, `::1`
+and the configured `admin.host` (unless it is a wildcard such as `0.0.0.0`) — which blocks
+DNS-rebinding attacks from a malicious web page. If you reach the UI by another name (a LAN
+IP, a DNS name, a reverse-proxy host name, or a Docker host address), list it in
+`admin.allowed_hosts`. API clients presenting the token are not subject to this check.
 
 ## Reverse-proxy notes
 
@@ -415,7 +422,7 @@ top-level sections are:
 |---|---|
 | `persona` | The fake company: `company`, `short_name`, `domain`, `industry`, `city`, `seed`, `employees`, `services`. Use a domain you control or a `.example` name. |
 | `decoy` | Decoy listener: `host` [0.0.0.0], `port` [8080], `server_header`, `trust_proxy` [false], `session_cookie`, `threads`. |
-| `admin` | Admin listener: `enabled` [true], `host` [127.0.0.1], `port` [8443], `token` (empty → an ephemeral token is printed at startup). |
+| `admin` | Admin listener: `enabled` [true], `host` [127.0.0.1], `port` [8443], `token` (empty → an ephemeral token is printed at startup), `allowed_hosts` [] (extra `Host` names accepted by the Web UI — LAN IP, DNS or proxy name; loopback is always accepted). |
 | `storage` | `path` to the SQLite file, and whether request headers/bodies are stored (`store_request_headers`, `store_request_bodies`, `max_body_bytes`). Optional data retention: set `prune_enabled` [false] to automatically delete events and sessions older than `prune_after_days` [7] while the honeypot is running. |
 | `alerts` | Console, syslog and webhook sinks (below). |
 | `limits` | Self-protection caps: `max_slow_connections`, `max_bytes_per_session`, `max_body_bytes`, `session_idle_timeout`. |
@@ -460,7 +467,8 @@ point-in-time view of recorded activity, use `python aitarpit.py report` (below)
 ### From the admin API
 
 The admin listener exposes a token-protected JSON API. Every response uses the envelope
-`{status, status_code, message, data}` and requires the admin token.
+`{status, status_code, message, data}`. Send the admin token on every call, as
+`Authorization: Bearer <token>` or `X-Admin-Token: <token>`.
 
 | Method & path | Returns |
 |---|---|
@@ -478,7 +486,13 @@ The admin listener exposes a token-protected JSON API. Every response uses the e
 
 ### From the Web UI
 
-Browse to `http://127.0.0.1:8443/admin/` and enter the admin token. The token is exchanged for an HttpOnly session cookie and is not embedded in page HTML; the admin listener also rejects unexpected `Host` headers to prevent DNS rebinding. The UI has seven pages:
+Browse to `http://127.0.0.1:8443/admin/` and sign in with the admin token. The token is
+exchanged for an HttpOnly session cookie and is never embedded in the pages. The session
+ends after 8 hours of inactivity, when you click **Sign out** (sidebar footer), or when the
+honeypot restarts. After five failed sign-ins within a minute the form refuses attempts
+for the rest of that minute. State-changing calls made from the UI carry an anti-CSRF
+header, so another page — even one served from another port on the same machine — cannot
+act on your behalf. The UI has seven pages:
 
 - **Dashboard** — live stat cards (sessions, active, requests, time held, estimated
   tokens wasted, critical alerts) and a feed.

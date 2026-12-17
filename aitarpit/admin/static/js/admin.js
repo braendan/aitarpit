@@ -1,18 +1,33 @@
 /* AI Tarpit Admin - API wrapper for the session-authenticated admin UI.
  *
- * The admin UI is same-origin with the token-protected API. After signing in,
- * the browser sends the HttpOnly admin session cookie automatically; no token
- * is embedded in the page source.
+ * After signing in, the browser sends the HttpOnly admin session cookie
+ * automatically; no token is embedded in the page source. Every call adds the
+ * CSRF header the server requires on cookie-authenticated state changes, and a
+ * 403 (expired or missing session) sends the operator back to the sign-in page.
  */
 
+/** CSRF header name/value expected by the admin server (CSRF_HEADER/CSRF_VALUE). */
+const ADMIN_CSRF_HEADER = 'X-Requested-With';
+const ADMIN_CSRF_VALUE = 'aitarpit-admin';
+
 /**
- * Fetch an admin API endpoint using the same-origin admin session cookie.
+ * Fetch an admin API endpoint with the session cookie and the CSRF header.
  * @param {string} url
  * @param {object} options - fetch options (body may be an object)
  * @returns {Promise<object>} the parsed API envelope
  */
 async function adminFetch(url, options = {}) {
-    return apiFetch(url, options);
+    const headers = {
+        'Content-Type': 'application/json',
+        [ADMIN_CSRF_HEADER]: ADMIN_CSRF_VALUE,
+        ...(options.headers || {}),
+    };
+    const envelope = await apiFetch(url, { ...options, headers });
+    if (envelope && envelope.status_code === 403) {
+        const here = window.location.pathname + window.location.search;
+        window.location.href = `/admin/login?next=${encodeURIComponent(here)}`;
+    }
+    return envelope;
 }
 
 /**

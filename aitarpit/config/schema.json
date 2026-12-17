@@ -94,7 +94,8 @@
         "enabled": {"type": "boolean"},
         "host": {"type": "string"},
         "port": {"$ref": "#/$defs/port"},
-        "token": {"type": "string"}
+        "token": {"type": "string"},
+        "allowed_hosts": {"type": "array", "items": {"type": "string", "minLength": 1}}
       }
     },
     "storage": {

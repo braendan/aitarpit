@@ -42,6 +42,8 @@ const SECTION_SPECS = [
             { key: 'host', label: 'Host', type: 'text' },
             { key: 'port', label: 'Port', type: 'int', min: 1, max: 65535 },
             { key: 'token', label: 'Token', type: 'text', desc: 'Leave blank to auto-generate at startup.' },
+            { key: 'allowed_hosts', label: 'Allowed hosts', type: 'list',
+              desc: 'Comma-separated extra Host names for the Web UI (LAN IP, DNS or proxy name). Loopback is always allowed.' },
         ],
     },
     {

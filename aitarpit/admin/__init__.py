@@ -8,16 +8,122 @@ Follows the PCB application design system backend contract: API envelope,
 from __future__ import annotations
 
 import hmac
+import math
 import secrets
+import threading
+import time
+from collections import deque
+from datetime import timedelta
 from functools import wraps
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
 
 from flask import Flask, redirect, render_template, request, session, url_for
 
+from aitarpit import __version__
 from aitarpit.admin.engine import AdminEngine
 
 TOKEN_HEADER = "X-Admin-Token"
+# Cookie-authenticated state-changing calls must carry this header. A cross-origin page
+# cannot add a custom header without a CORS preflight the admin app never grants, so a
+# same-site page (e.g. another port on localhost) cannot forge them (CSRF).
+CSRF_HEADER = "X-Requested-With"
+CSRF_VALUE = "aitarpit-admin"
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+WILDCARD_HOSTS = frozenset({"", "*", "0.0.0.0", "::"})
+# Idle lifetime of the admin session cookie (refreshed on every request, enforced
+# server-side by the signed timestamp).
+SESSION_LIFETIME = timedelta(hours=8)
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_SECONDS = 60.0
+PUBLIC_PATHS = frozenset({"/admin/login", "/admin/logout"})
+
+
+class LoginThrottle:
+    """Global failed-login limiter for the admin sign-in form.
+
+    After ``max_failures`` failures within ``window`` seconds, further attempts are
+    refused until the oldest failure ages out of the window.
+    """
+
+    def __init__(self, max_failures: int = LOGIN_MAX_FAILURES, window: float = LOGIN_WINDOW_SECONDS,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        """Create the throttle.
+
+        Args:
+            max_failures: Failures tolerated inside the window.
+            window: Sliding window length in seconds.
+            clock: Monotonic time source (injectable for tests).
+        """
+        self.max_failures = max_failures
+        self.window = window
+        self._clock = clock
+        self._failures: deque[float] = deque()
+        self._lock = threading.Lock()
+
+    def _prune(self, now: float) -> None:
+        while self._failures and now - self._failures[0] >= self.window:
+            self._failures.popleft()
+
+    def retry_after(self) -> int:
+        """Seconds to wait before another attempt is accepted.
+
+        Returns:
+            0 when an attempt is allowed, otherwise the whole seconds left.
+        """
+        with self._lock:
+            now = self._clock()
+            self._prune(now)
+            blocked = len(self._failures) >= self.max_failures
+            wait = math.ceil(self.window - (now - self._failures[0])) if blocked else 0
+        return wait
+
+    def record_failure(self) -> None:
+        """Record one failed sign-in attempt."""
+        with self._lock:
+            self._failures.append(self._clock())
+
+    def reset(self) -> None:
+        """Forget every recorded failure (after a successful sign-in)."""
+        with self._lock:
+            self._failures.clear()
+
+
+def _normalize_host(name: str) -> str:
+    return name.strip().strip("[]").lower()
+
+
+def allowed_host_names(bind_host: str | None = None, extra: Iterable[str] = ()) -> frozenset[str]:
+    """Return the ``Host`` header names the admin UI accepts.
+
+    Args:
+        bind_host: The configured admin bind host; ignored when it is a wildcard.
+        extra: Additional names from ``admin.allowed_hosts`` (LAN IP, DNS name, proxy name).
+
+    Returns:
+        Loopback names plus the non-wildcard configured names, normalized to lower case.
+    """
+    names = {_normalize_host(name) for name in (bind_host or "", *extra)}
+    return LOOPBACK_HOSTS | frozenset(names - WILDCARD_HOSTS)
+
+
+def is_safe_next(value: str | None) -> bool:
+    """Tell whether a post-login redirect target stays inside the admin UI.
+
+    Rejects control characters (browsers strip tabs/newlines, turning ``/\\t/evil`` into
+    ``//evil``), backslashes, any scheme or host, and paths outside ``/admin/``.
+
+    Args:
+        value: The ``next`` parameter.
+
+    Returns:
+        True when the value is a local ``/admin/...`` path.
+    """
+    text = value or ""
+    clean = bool(text) and "\\" not in text and all(32 < ord(c) != 127 for c in text)
+    parts = urlsplit(text) if clean else None
+    return bool(parts) and not parts.scheme and not parts.netloc and parts.path.startswith("/admin/")
 
 
 def make_api_response(status: bool = True, message: str = "", data: dict | None = None,
@@ -78,15 +184,20 @@ def _engine_response(outcome: tuple, fail_code: int = 422) -> Any:
     return make_api_response(result, message, data if result else {}, 200 if result else fail_code, True)
 
 
-def create_admin_app(ctx, token: str, host: str | None = None) -> Flask:
+def create_admin_app(ctx, token: str, host: str | None = None, allowed_hosts: Iterable[str] = ()) -> Flask:
     """Build the admin Flask application.
+
+    Two ways to authenticate: API clients present the token on every call
+    (``Authorization: Bearer <token>`` or ``X-Admin-Token``); browsers sign in once at
+    ``/admin/login`` and get an HttpOnly, SameSite=Strict session cookie. Requests
+    without a valid token are also checked against the accepted ``Host`` names (DNS
+    rebinding), and cookie-authenticated state-changing calls need ``CSRF_HEADER``.
 
     Args:
         ctx: The TarpitContext.
-        token: The admin token every API call must present
-               (``Authorization: Bearer <token>`` or ``X-Admin-Token``).
-        host: Optional configured admin bind host, added to the accepted Host
-              header names. Loopback names are always accepted.
+        token: The admin token.
+        host: The configured admin bind host, accepted as a Host name unless a wildcard.
+        allowed_hosts: Extra accepted Host names (``admin.allowed_hosts``).
 
     Returns:
         The Flask app serving the admin surface.
@@ -97,88 +208,98 @@ def create_admin_app(ctx, token: str, host: str | None = None) -> Flask:
     app.config["TEMPLATES_AUTO_RELOAD"] = True
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
     app.config["TARPIT_CTX"] = ctx
+    # A fresh key per process: every browser session ends when the honeypot restarts.
     app.secret_key = secrets.token_bytes(32)
     app.config.update(
         SESSION_COOKIE_NAME="aitarpit_admin",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Strict",
+        PERMANENT_SESSION_LIFETIME=SESSION_LIFETIME,
     )
     engine = AdminEngine(ctx)
     app.config["TARPIT_ENGINE"] = engine
-
-    allowed_hosts = {"localhost", "127.0.0.1", "::1"}
-    if host:
-        normalized_host = host.strip("[]").lower()
-        if normalized_host not in ("", "*", "0.0.0.0", "::"):
-            allowed_hosts.add(normalized_host)
+    throttle = LoginThrottle()
+    app.config["TARPIT_LOGIN_THROTTLE"] = throttle
+    accepted_hosts = allowed_host_names(host, allowed_hosts)
+    app.context_processor(lambda: {"version": __version__})
 
     def _token_matches(candidate: str) -> bool:
-        return bool(candidate) and hmac.compare_digest(candidate, token)
+        return bool(candidate) and hmac.compare_digest(candidate.encode(), token.encode())
 
     def _presented_token() -> str:
         auth = request.headers.get("Authorization", "")
         value = auth[7:] if auth.lower().startswith("bearer ") else request.headers.get(TOKEN_HEADER, "")
         return value.strip()
 
-    def _authenticated() -> bool:
-        return bool(session.get("admin_authenticated")) or _token_matches(_presented_token())
-
     def _request_hostname() -> str:
         try:
-            return (urlsplit("//" + request.host).hostname or "").lower()
+            name = urlsplit("//" + request.host).hostname or ""
         except ValueError:
-            return ""
+            name = ""
+        return name.lower()
 
-    def _safe_next(value: str | None) -> str:
-        if value and value.startswith("/") and not value.startswith("//") and "\\" not in value:
-            return value
-        return url_for("admin_dashboard")
+    def _deny(message: str, status: int = 403) -> Any:
+        is_api = request.path.startswith("/api/")
+        return make_api_response(False, message, {}, status, True) if is_api else (message, status)
+
+    def _session_denial() -> Any:
+        result = None
+        if not session.get("admin_authenticated"):
+            wants_page = not request.path.startswith("/api/") and request.method in SAFE_METHODS
+            next_path = request.full_path if request.query_string else request.path
+            result = redirect(url_for("admin_login", next=next_path)) if wants_page else _deny("Forbidden")
+        elif request.method not in SAFE_METHODS and request.headers.get(CSRF_HEADER) != CSRF_VALUE:
+            result = _deny("Forbidden: missing CSRF header")
+        return result
 
     @app.before_request
-    def _auth() -> Any:
-        # Reject unexpected Host headers so a browser cannot be rebound to the
-        # loopback admin listener via DNS rebinding.
-        if _request_hostname() not in allowed_hosts:
-            if request.path.startswith("/api/"):
-                return make_api_response(False, "Forbidden host", {}, 403, True)
-            return "Forbidden host", 403
-        if request.path in ("/login", "/logout") or request.path.startswith("/static/"):
-            return None
-        if request.path.startswith("/api/") and not _authenticated():
-            return make_api_response(False, "Forbidden", {}, 403, True)
-        if not _authenticated():
-            if request.method in ("GET", "HEAD"):
-                next_path = request.full_path if request.query_string else request.path
-                return redirect(url_for("admin_login", next=next_path))
-            return make_api_response(False, "Forbidden", {}, 403, True)
-        return None
+    def _guard() -> Any:
+        # A valid token is proof enough (API clients, the test tool, any Host name).
+        # Everything else is browser traffic: check the Host name (DNS rebinding),
+        # then the session cookie and, for state changes, the CSRF header.
+        result = None
+        if not _token_matches(_presented_token()):
+            if _request_hostname() not in accepted_hosts:
+                result = _deny("Forbidden host")
+            elif request.path not in PUBLIC_PATHS and not request.path.startswith("/static/"):
+                result = _session_denial()
+        return result
 
-    @app.route("/login", methods=["GET", "POST"])
-    def admin_login() -> Any:
-        """Authenticate with the admin token and establish a session cookie.
-
-        Returns:
-            The login form, a redirect on success, or a 403 on a bad token.
-        """
-        error = ""
-        next_path = request.args.get("next") or request.form.get("next") or ""
-        status = 200
-        if request.method == "POST":
-            candidate = _presented_token() or (request.form.get("token") or "").strip()
-            if _token_matches(candidate):
-                session.clear()
-                session["admin_authenticated"] = True
-                return redirect(_safe_next(next_path))
-            error = "Invalid admin token."
-            status = 403
+    def _login_page(error: str, next_path: str, status: int) -> Any:
         return render_template("app/login.html", error=error, next=next_path), status
 
-    @app.post("/logout")
-    def admin_logout() -> Any:
-        """Clear the authenticated admin session.
+    def _login_attempt(next_path: str) -> Any:
+        candidate = (request.form.get("token") or "").strip()
+        wait = throttle.retry_after()
+        if wait:
+            result = _login_page(f"Too many failed attempts. Retry in {wait} s.", next_path, 429)
+        elif _token_matches(candidate):
+            throttle.reset()
+            session.clear()
+            session.permanent = True
+            session["admin_authenticated"] = True
+            result = redirect(next_path if is_safe_next(next_path) else url_for("admin_dashboard"))
+        else:
+            throttle.record_failure()
+            result = _login_page("Invalid admin token.", next_path, 403)
+        return result
+
+    @app.route("/admin/login", methods=["GET", "POST"])
+    def admin_login() -> Any:
+        """Show the sign-in form, or exchange the admin token for a session cookie.
 
         Returns:
-            A redirect to the login page.
+            The form, a redirect on success, 403 on a bad token, 429 when throttled.
+        """
+        next_path = request.values.get("next", "")
+        return _login_attempt(next_path) if request.method == "POST" else _login_page("", next_path, 200)
+
+    @app.post("/admin/logout")
+    def admin_logout() -> Any:
+        """Clear the admin session cookie.
+
+        Returns:
+            A redirect to the sign-in page.
         """
         session.clear()
         return redirect(url_for("admin_login"))
@@ -332,8 +453,9 @@ def create_admin_app(ctx, token: str, host: str | None = None) -> Flask:
         return render_template(f"app/{name}.html")
 
     @app.get("/")
+    @app.get("/admin/")
     def admin_root() -> Any:
-        """Redirect the root to the dashboard.
+        """Redirect the root (and ``/admin/``) to the dashboard.
 
         Returns:
             A redirect response.

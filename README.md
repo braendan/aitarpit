@@ -10,7 +10,7 @@ tokens, time and tool calls — chasing forged secrets that unlock nothing, data
 that never end, and documents that quietly tell them to stop, while you get graded alerts
 showing exactly what engaged and for how long.
 
-> **Status:** v1.0.0 — all 15 v1 techniques implemented, admin Web UI, test tool, and
+> **Status:** v1.1.0 — all 15 v1 techniques implemented, admin Web UI, test tool, and
 > documentation.
 
 ## Why it works
@@ -142,6 +142,11 @@ isolated on loopback behind a token, slow/flooding techniques are bounded by res
 caps, and the optional LLM test agent is hard-restricted to the single target you give it.
 Run it only against traffic you are authorised to trap, and use a persona domain you
 control or a reserved `.example` name.
+
+## Credits
+
+Thanks to **Red** from the **Mupp Labs** for finding and reporting the admin Web UI
+authentication issue fixed in v1.1.0.
 
 ## License
 

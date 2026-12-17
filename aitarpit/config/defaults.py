@@ -29,6 +29,7 @@ DEFAULT_CONFIG: dict = {
         "host": "127.0.0.1",
         "port": 8443,
         "token": "",
+        "allowed_hosts": [],
     },
     "storage": {
         "path": "data/aitarpit.db",

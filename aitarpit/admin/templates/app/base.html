@@ -39,9 +39,9 @@
         </div>
 
         <div class="sidebar-footer">
-            AI Tarpit 1.0.0<br>By ParaCyberBellum
-            <form method="post" action="{{ url_for('admin_logout') }}" style="margin-top:8px;">
-                <button type="submit">Sign out</button>
+            AI Tarpit {{ version }}<br>By ParaCyberBellum
+            <form method="post" action="{{ url_for('admin_logout') }}" class="sidebar-signout">
+                <button type="submit" class="btn btn-sm">Sign out</button>
             </form>
         </div>
     </nav>

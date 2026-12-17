@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aitarpit"
-version = "1.0.0"
+version = "1.1.0"
 description = "AI Tarpit - a honeypot that disrupts and slows down attacks led by AI agents (context bombs)"
 readme = "README.md"
 license = { text = "MIT" }
