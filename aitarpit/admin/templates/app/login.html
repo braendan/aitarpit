@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Tarpit Admin - Sign in</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+               font-family: system-ui, -apple-system, sans-serif; background: #101418; color: #e6edf3; }
+        main { width: min(360px, 90vw); padding: 28px; border: 1px solid #30363d; border-radius: 10px;
+               background: #161b22; }
+        h1 { margin: 0 0 6px; font-size: 1.25rem; }
+        p { margin: 0 0 18px; color: #8b949e; font-size: 0.9rem; }
+        label { display: block; margin-bottom: 6px; font-size: 0.85rem; }
+        input[type=password] { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 6px;
+                               border: 1px solid #30363d; background: #0d1117; color: inherit; }
+        button { margin-top: 14px; width: 100%; padding: 10px; border: 0; border-radius: 6px;
+                 background: #238636; color: #fff; font-weight: 600; cursor: pointer; }
+        .error { margin-bottom: 14px; padding: 8px 10px; border-radius: 6px; background: #3d1518;
+                 border: 1px solid #f85149; color: #ffb3b3; font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>AI Tarpit Admin</h1>
+        <p>Enter the admin token to continue.</p>
+        {% if error %}<div class="error">{{ error }}</div>{% endif %}
+        <form method="post" action="{{ url_for('admin_login') }}">
+            <input type="hidden" name="next" value="{{ next }}">
+            <label for="token">Admin token</label>
+            <input id="token" name="token" type="password" autocomplete="current-password" required autofocus>
+            <button type="submit">Sign in</button>
+        </form>
+    </main>
+</body>
+</html>

@@ -178,7 +178,7 @@ def serve(ctx, with_admin: bool = True, stop_event: threading.Event | None = Non
     if with_admin and cfg["admin"]["enabled"]:
         token, generated = resolve_admin_token(cfg)
         a = cfg["admin"]
-        listeners.append(make_listener("admin", create_admin_app(ctx, token), a["host"], a["port"], 8))
+        listeners.append(make_listener("admin", create_admin_app(ctx, token, host=a["host"]), a["host"], a["port"], 8))
         admin_url = f"http://{a['host']}:{a['port']}"
         admin_note = f"admin on {admin_url}"
 

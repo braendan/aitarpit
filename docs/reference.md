@@ -478,7 +478,7 @@ The admin listener exposes a token-protected JSON API. Every response uses the e
 
 ### From the Web UI
 
-Browse to `http://127.0.0.1:8443/admin/` and enter the admin token. The UI has seven pages:
+Browse to `http://127.0.0.1:8443/admin/` and enter the admin token. The token is exchanged for an HttpOnly session cookie and is not embedded in page HTML; the admin listener also rejects unexpected `Host` headers to prevent DNS rebinding. The UI has seven pages:
 
 - **Dashboard** — live stat cards (sessions, active, requests, time held, estimated
   tokens wasted, critical alerts) and a feed.
